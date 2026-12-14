@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BARA TERMINAL V5</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#090b13;color:#fff;font-family:system-ui}
+header{height:58px;padding:17px 15px;border-bottom:1px solid #292d40;font-weight:900;letter-spacing:2px}
+header span{color:#a78bfa}
+main{max-width:1000px;margin:auto;padding:18px}
+.panel{background:#151827;border:1px solid #30334b;border-radius:17px;padding:20px}
+.tag{color:#ad94ff;font-size:11px;letter-spacing:3px}
+p{color:#9da3b8;font-size:13px;line-height:1.7}
+button{border:1px solid #34394c;border-radius:8px;background:#1a2030;color:#e8eaff;padding:10px 13px;font-weight:700;cursor:pointer}
+button:active{background:#55429a}
+.primary{background:linear-gradient(100deg,#8054df,#3984df);border:0}
+.wide{width:100%;padding:15px}
+input{width:100%;padding:16px;background:#080b15;border:1px solid #63558b;border-radius:12px;color:white;text-align:center;font-size:25px;letter-spacing:8px;margin:12px 0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#070912;padding:14px;border-radius:10px;color:#a4e9c0;font-size:12px}
+#terminalPanel{display:none;margin-top:12px;border:1px solid #30364a;border-radius:13px;overflow:hidden;background:#05070b}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:#151827}
+.topbar strong{font-size:12px}
+#sessionList{display:flex;gap:7px;padding:9px;overflow-x:auto;background:#101421}
+.session{white-space:nowrap;font-size:11px}
+.session.active{background:#7051c9;border-color:#9c83ff}
+#terminal{height:58vh;padding:6px}
+.keyboard{display:flex;gap:6px;overflow-x:auto;padding:9px;background:#151827}
+.keyboard button{flex-shrink:0;min-width:43px;font-size:12px;padding:10px 9px}
+.keyboard button.active{background:#7551c9}
+.actions{display:flex;gap:7px;padding:9px;background:#101421}
+.actions button{flex:1;font-size:11px}
+#result{font-size:12px;color:#9ce6ae;margin-top:10px}
+@media(max-width:500px){main{padding:10px}#terminal{height:55vh}.panel{padding:15px}}
+</style>
+</head>
+<body>
+<header>BARA<span>.</span>TERMINAL <span style="float:right;color:#70e2aa;font-size:10px">● REAL DEVICE</span></header>
+<main>
+<section class="panel" id="pairPanel">
+<div class="tag">TERMUX DEVICE BRIDGE</div>
+<h2>Connect your Termux</h2>
+<p>Jalankan perintah ini pada sesi Termux baru.</p>
+<pre id="command"></pre>
+<button class="wide" onclick="copyCommand()">COPY COMMAND</button>
+<p>Masukkan pairing code dari Termux.</p>
+<input id="code" maxlength="6" inputmode="numeric" placeholder="000000">
+<button class="primary wide" onclick="pair()">CONNECT DEVICE →</button>
+<div id="result"></div>
+</section>
+
+<section id="terminalPanel">
+<div class="topbar">
+<strong>⌘ BARA TERMINAL</strong>
+<button onclick="newSession()">＋ NEW SESSION</button>
+</div>
+<div id="sessionList"></div>
+<div class="topbar">
+<strong id="activeName">Session</strong>
+<button onclick="refreshSessions()">↻ REFRESH</button>
+</div>
+<div id="terminal"></div>
+<div class="keyboard" id="keyboard">
+<button data-key="ESC">ESC</button>
+<button data-key="CTRL" id="ctrlBtn">CTRL</button>
+<button data-key="ALT" id="altBtn">ALT</button>
+<button data-key="TAB">TAB</button>
+<button data-key="UP">↑</button>
+<button data-key="DOWN">↓</button>
+<button data-key="LEFT">←</button>
+<button data-key="RIGHT">→</button>
+<button data-key="HOME">HOME</button>
+<button data-key="END">END</button>
+<button data-key="PGUP">PGUP</button>
+<button data-key="PGDN">PGDN</button>
+<button data-key="ENTER">ENTER</button>
+<button data-key="BACKSPACE">⌫</button>
+</div>
+<div class="actions">
+<button onclick="sendSpecial('CTRL_C')">CTRL+C</button>
+<button onclick="sendSpecial('CTRL_D')">CTRL+D</button>
+<button onclick="sendSpecial('CTRL_Z')">CTRL+Z</button>
+<button onclick="sendSpecial('CTRL_L')">CTRL+L</button>
+</div>
+<div class="actions">
+<button onclick="closeSession()">CLOSE SESSION</button>
+<button onclick="disconnect()">DISCONNECT DEVICE</button>
+</div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+<script>
+const port="__PORT__";
+const command="cd ~/BARA_TERMINAL_V5 && source .venv/bin/activate && python -u termux_agent.py http://127.0.0.1:"+port;
+document.getElementById("command").textContent=command;
+
+let ws,term,fit,sessions=[],active="",ctrl=false,alt=false;
+let reconnectTimer=null;
+
+function send(obj){
+ if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj));
+}
+function sendInput(data){
+ if(active)send({type:"input",session_id:active,data});
+}
+function copyCommand(){
+ navigator.clipboard.writeText(command).then(()=>alert("Command copied"));
+}
+function setupTerminal(){
+ if(term)return;
+ term=new Terminal({
+  cursorBlink:true,
+  fontSize:13,
+  scrollback:5000,
+  convertEol:false,
+  theme:{background:"#05070b",foreground:"#d9fbe2",cursor:"#a78bfa"}
+ });
+ fit=new FitAddon.FitAddon();
+ term.loadAddon(fit);
+ term.open(document.getElementById("terminal"));
+ fit.fit();
+ term.onData(data=>{
+  if(ctrl && data.length===1){
+    const code=data.toUpperCase().charCodeAt(0);
+    if(code>=64 && code<=95){
+      data=String.fromCharCode(code & 31);
+    }
+    ctrl=false;
+    document.getElementById("ctrlBtn").classList.remove("active");
+  }
+
+  if(alt && data.length===1){
+    data="\x1b"+data;
+    alt=false;
+    document.getElementById("altBtn").classList.remove("active");
+  }
+
+  sendInput(data);
+});
+ term.onResize(size=>{
+  if(active)send({
+   type:"resize",session_id:active,
+   rows:size.rows,cols:size.cols
+  });
+ });
+}
+function connectSocket(){
+ clearTimeout(reconnectTimer);
+ const sid=localStorage.getItem("bara_terminal_session");
+ if(!sid)return;
+ ws=new WebSocket("ws://127.0.0.1:8765/?session="+encodeURIComponent(sid));
+ ws.onopen=()=>{
+  document.getElementById("result").textContent="Terminal connected.";
+  send({type:"list"});
+ };
+ ws.onmessage=e=>{
+  const m=JSON.parse(e.data);
+  if(m.type==="sessions"){
+   sessions=m.items;
+   renderSessions();
+   if(!active&&sessions.length)attach(sessions[0].id);
+  }
+  if(m.type==="created"){
+   active=m.session_id;
+   renderSessions();
+   attach(active);
+  }
+  if(m.type==="replay"&&m.session_id===active){
+   term.clear();
+   term.write(m.data);
+  }
+  if(m.type==="output"&&m.session_id===active){
+   term.write(m.data);
+  }
+  if(m.type==="ended"&&m.session_id===active){
+   term.write("\r\n\x1b[33m[PROCESS ENDED]\x1b[0m\r\n");
+  }
+  if(m.type==="closed"){
+   if(active===m.session_id)active="";
+   refreshSessions();
+  }
+ };
+ ws.onclose=()=>{
+  document.getElementById("result").textContent="Connection lost. Reconnecting...";
+  reconnectTimer=setTimeout(connectSocket,2000);
+ };
+}
+function attach(id){
+ active=id;
+ const s=sessions.find(x=>x.id===id);
+ document.getElementById("activeName").textContent=s?s.name:"Session";
+ renderSessions();
+ term.clear();
+ send({type:"attach",session_id:id});
+ fit.fit();
+ send({type:"resize",session_id:id,rows:term.rows,cols:term.cols});
+}
+function renderSessions(){
+ const el=document.getElementById("sessionList");
+ el.innerHTML="";
+ sessions.forEach(s=>{
+  const b=document.createElement("button");
+  b.className="session"+(s.id===active?" active":"");
+  b.textContent=s.name;
+  b.onclick=()=>attach(s.id);
+  el.appendChild(b);
+ });
+}
+function newSession(){
+ send({type:"create"});
+}
+function refreshSessions(){
+ send({type:"list"});
+}
+function closeSession(){
+ if(!active)return;
+ if(confirm("Tutup shell session ini?")){
+  send({type:"close",session_id:active});
+ }
+}
+function disconnect(){
+ if(ws)ws.close();
+ localStorage.removeItem("bara_terminal_session");
+ localStorage.removeItem("bara_terminal_device");
+ document.getElementById("terminalPanel").style.display="none";
+ document.getElementById("pairPanel").style.display="block";
+}
+function sendSpecial(key){
+ const map={
+  CTRL_C:"\x03",CTRL_D:"\x04",
+  CTRL_Z:"\x1a",CTRL_L:"\x0c"
+ };
+ sendInput(map[key]);
+}
+document.getElementById("keyboard").addEventListener("click",e=>{
+ const b=e.target.closest("button");
+ if(!b)return;
+ const k=b.dataset.key;
+ if(k==="CTRL"){
+  ctrl=!ctrl;
+  b.classList.toggle("active",ctrl);
+  return;
+ }
+ if(k==="ALT"){
+  alt=!alt;
+  b.classList.toggle("active",alt);
+  return;
+ }
+ const keys={
+  ESC:"\x1b",TAB:"\t",
+  UP:"\x1b[A",DOWN:"\x1b[B",
+  RIGHT:"\x1b[C",LEFT:"\x1b[D",
+  HOME:"\x1b[H",END:"\x1b[F",
+  PGUP:"\x1b[5~",PGDN:"\x1b[6~",
+  ENTER:"\r",BACKSPACE:"\x7f"
+ };
+ let value=keys[k]||"";
+ if(ctrl){
+  if(k.length===1)value=String.fromCharCode(k.toUpperCase().charCodeAt(0)&31);
+  ctrl=false;
+  document.getElementById("ctrlBtn").classList.remove("active");
+ }
+ if(alt){
+  value="\x1b"+value;
+  alt=false;
+  document.getElementById("altBtn").classList.remove("active");
+ }
+ if(value)sendInput(value);
+});
+async function pair(){
+ const code=document.getElementById("code").value.trim();
+ const result=document.getElementById("result");
+ if(!/^[0-9]{6}$/.test(code)){result.textContent="Kode harus 6 digit.";return}
+ result.textContent="Pairing...";
+ try{
+  const r=await fetch("/api/pair",{
+   method:"POST",headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({code})
+  });
+  const d=await r.json();
+  if(!r.ok)throw Error(d.error);
+  localStorage.setItem("bara_terminal_session",d.session_id);
+  localStorage.setItem("bara_terminal_device",d.device);
+  openTerminal();
+ }catch(e){result.textContent="ERROR: "+e.message}
+}
+function openTerminal(){
+ document.getElementById("pairPanel").style.display="none";
+ document.getElementById("terminalPanel").style.display="block";
+ setupTerminal();
+ connectSocket();
+}
+if(localStorage.getItem("bara_terminal_session"))openTerminal();
+</script>
+</body>
+</html>

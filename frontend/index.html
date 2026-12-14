@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080b12">
+<title>BARA TERMINAL</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/xterm@5.3.0/css/xterm.css">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="brand-mark">B</span><span>BARA<span class="brand-dim"> TERMINAL</span><small>REMOTE DEVICE CONSOLE</small></span></div>
+    <div class="side-label">WORKSPACE</div>
+    <button class="nav-item active" data-view="terminal"><span>▣</span> Terminal</button>
+    <button class="nav-item" data-view="devices"><span>⌁</span> Devices</button>
+    <button class="nav-item" data-view="settings"><span>⚙</span> Settings</button>
+    <div class="side-spacer"></div>
+    <div class="side-device"><i id="sideDot"></i><span><b id="sideStatus">Not connected</b><small id="sideDevice">No device paired</small></span></div>
+    <div class="side-foot">BARA TERMINAL <span>V6 FULL</span></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="mobile-menu" id="menuBtn" aria-label="Menu">☰</button>
+      <div><div class="crumb">WORKSPACE <span>/</span> <b id="pageTitle">TERMINAL</b></div><div class="top-sub">Control your Termux environment</div></div>
+      <div class="top-actions"><span class="connection"><i id="statusDot"></i><b id="statusText">OFFLINE</b></span><button class="icon-btn" id="settingsTop" title="Settings">⚙</button></div>
+    </header>
+
+    <section class="view active" id="view-terminal">
+      <div class="welcome-row"><div><div class="eyebrow">COMMAND CENTER</div><h1>Terminal workspace</h1><p>Secure browser-to-Termux connection.</p></div><button class="btn btn-primary" id="newSession">＋ New session</button></div>
+      <section class="pair-card" id="pairCard">
+        <div class="pair-icon">⌁</div><div class="pair-copy"><h2>Connect your Android device</h2><p>Start the BARA agent in Termux, then enter its temporary pairing code.</p></div>
+        <div class="pair-form"><input id="pairCode" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="Six digit pairing code"><button class="btn btn-primary" id="pairBtn">Pair device <span>→</span></button></div>
+        <div class="pair-hint" id="pairHint">Pairing codes expire after 5 minutes.</div>
+      </section>
+      <section class="terminal-card" id="terminalCard">
+        <div class="terminal-head">
+          <div class="terminal-title"><span class="live-dot"></span><b>DEVICE TERMINAL</b><small id="terminalDevice">Waiting for device</small></div>
+          <div class="terminal-tools"><button class="tool-btn" id="clearBtn">Clear</button><button class="tool-btn" id="reconnectBtn">Reconnect ↻</button><button class="tool-btn danger" id="disconnectBtn">Disconnect</button></div>
+        </div>
+        <div class="session-strip"><div class="session-tabs" id="sessionTabs"></div><button class="add-tab" id="addTab" title="New session">＋</button></div>
+        <div id="terminal" class="terminal-screen"><div class="terminal-empty" id="terminalEmpty"><div class="empty-symbol">$_</div><b>Terminal is waiting</b><span>Pair your Termux device to start a shell session.</span></div></div>
+        <div class="keybar" id="keybar">
+          <button data-key="ESC">ESC</button><button data-key="CTRL" id="ctrlKey">CTRL</button><button data-key="ALT" id="altKey">ALT</button><button data-key="TAB">TAB</button>
+          <button data-key="UP">↑</button><button data-key="DOWN">↓</button><button data-key="LEFT">←</button><button data-key="RIGHT">→</button>
+          <button data-key="HOME">HOME</button><button data-key="END">END</button><button data-key="PGUP">PGUP</button><button data-key="PGDN">PGDN</button>
+          <button data-key="ENTER">ENTER</button><button data-key="BACKSPACE">⌫</button>
+        </div>
+        <div class="terminal-foot"><span><i></i> PTY SESSION</span><span id="activeSessionLabel">No active session</span><span id="terminalSize">— × —</span></div>
+      </section>
+    </section>
+
+    <section class="view" id="view-devices">
+      <div class="welcome-row"><div><div class="eyebrow">DEVICE MANAGEMENT</div><h1>Devices</h1><p>Manage the currently paired Termux device.</p></div></div>
+      <div class="info-card"><div class="device-avatar">⌁</div><div class="device-info"><b id="deviceName">No device connected</b><span id="deviceDetail">Pair a device from the Terminal page.</span></div><span class="pill" id="devicePill">OFFLINE</span></div>
+      <div class="info-card muted-card"><div><b>How pairing works</b><p>Run the agent on your own Android device. It connects outbound to your relay and waits for a short-lived pairing code.</p></div></div>
+    </section>
+
+    <section class="view" id="view-settings">
+      <div class="welcome-row"><div><div class="eyebrow">CONFIGURATION</div><h1>Settings</h1><p>Configure the WebSocket relay used by this browser.</p></div></div>
+      <div class="settings-card"><label for="relayUrl">Relay URL</label><input id="relayUrl" placeholder="https://your-relay.example"><small>Use the relay's HTTPS URL. The browser automatically connects using WSS. For local testing, use http://127.0.0.1:8787.</small><div class="settings-actions"><button class="btn btn-primary" id="saveSettings">Save settings</button><button class="btn btn-ghost" id="testRelay">Test connection</button></div><div id="settingsMessage" class="settings-message"></div></div>
+      <div class="settings-card"><b>Keyboard behavior</b><p>CTRL and ALT can be toggled before entering a key. The action buttons send common control characters directly.</p><div class="quick-controls"><button class="tool-btn" data-control="CTRL_C">CTRL+C</button><button class="tool-btn" data-control="CTRL_D">CTRL+D</button><button class="tool-btn" data-control="CTRL_Z">CTRL+Z</button><button class="tool-btn" data-control="CTRL_L">CTRL+L</button></div></div>
+    </section>
+    <footer class="main-footer">BARA TERMINAL <span>•</span> BUILT FOR YOUR DEVICE <span class="footer-right">V6 FULL STARTER</span></footer>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/xterm@5.3.0/lib/xterm.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xterm-addon-fit@0.8.0/lib/xterm-addon-fit.js"></script>
+<script src="./config.js"></script>
+<script src="./app.js"></script>
+</body></html>
